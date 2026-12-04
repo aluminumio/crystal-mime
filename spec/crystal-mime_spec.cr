@@ -47,6 +47,34 @@ describe MIME do
     RFC2047.decode("=?UTF-8?B?44OG44K544OI?= <sender@example.com>").should eq "テスト <sender@example.com>"
   end
 
+  it "decodes each word from its own charset" do
+    # Expected values from Python's email.header for the same bytes.
+    RFC2047.decode("=?ISO-2022-JP?B?GyRCJUYlOSVIGyhC?=").should eq "テスト"
+    RFC2047.decode("=?shift_jis?B?g2WDWINn?=").should eq "テスト"
+    RFC2047.decode("=?utf-8*ja?Q?=E3=83=86?=").should eq "テ"
+  end
+
+  it "joins words of different charsets with no space between them" do
+    RFC2047.decode("=?ISO-2022-JP?B?GyRCJUYlOSVIGyhC?= =?utf-8?Q?=E3=83=86?=").should eq "テストテ"
+  end
+
+  it "leaves a word with an unknown charset encoded" do
+    RFC2047.decode("=?x-no-such-charset?Q?abc?= ok").should eq "=?x-no-such-charset?Q?abc?= ok"
+  end
+
+  it "decodes a subject folded across lines (2026-12-04 production case)" do
+    raw = "Subject: =?utf-8?Q?=E3=80=90=E9=87=8D=E8=A6=81=E3=80=91_Windows_Defender_=E8=AD=A6?=\r\n" \
+          " =?utf-8?Q?=E5=91=8A=EF=BC=9A=E8=84=85=E5=A8=81=E3=81=8C=E6=A4=9C?=\r\n" \
+          " =?utf-8?Q?=E5=87=BA=E3=81=95=E3=82=8C=E3=81=BE=E3=81=97=E3=81=9F?=\r\n" \
+          " =?utf-8?Q?=EF=BC=88#DX4K9R2P_=2F_=E6=9C=AC=E6=97=A523=3A59=E3=81=BE?=\r\n" \
+          " =?utf-8?Q?=E3=81=A7=EF=BC=89?=\r\n\r\nbody\r\n"
+    MIME.parse_raw(raw)[:headers]["Subject"].should eq "【重要】 Windows Defender 警告：脅威が検出されました（#DX4K9R2P / 本日23:59まで）"
+  end
+
+  it "keeps one space where a plain-text header was folded" do
+    MIME.parse_raw("Subject: Hello\r\n world\r\n\r\nbody\r\n")[:headers]["Subject"].should eq "Hello world"
+  end
+
   it "leaves a header with no encoded-word untouched" do
     RFC2047.decode("\"Plain Name\" <info@example.com>").should eq "\"Plain Name\" <info@example.com>"
   end

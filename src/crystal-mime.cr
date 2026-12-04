@@ -1,3 +1,4 @@
+require "http/headers" # mime/multipart uses HTTP::Headers without requiring it
 require "mime/multipart"
 require "time"
 require "quoted_printable"
@@ -67,7 +68,8 @@ module MIME
         if (last_key == "MISSING")
           puts "Unlikely that this is intended. Seeing line without a key:\n#{line}"
         end
-        headers[last_key] += line.lstrip # Append everything but the spaces
+        # Unfold (RFC 5322 §2.2.3): the CRLF goes, one space stays.
+        headers[last_key] += " " + line.lstrip
       elsif line.blank?
         break
       else
@@ -81,11 +83,13 @@ module MIME
         end
         k, v = parts[0], parts[1].lstrip
         last_key = k
-
-        # Patch up subject (from =?UTF-8?q?Yo_=F0=9F=90=95?= => 🦂)
-        headers[k] = RFC2047.decode(v)
+        headers[k] = v
       end
     end
+    # Decode encoded-words (=?UTF-8?q?Yo_=F0=9F=90=95?= => Yo 🐕) only once the
+    # value is whole. Decoding each physical line as it arrived left every
+    # word on a folded continuation line encoded.
+    headers.transform_values! { |v| RFC2047.decode(v) }
 
     parts = Hash(String, String).new
     body = nil
